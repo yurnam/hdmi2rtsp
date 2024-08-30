@@ -1,0 +1,17 @@
+[Unit]
+Description=Streamhandler Service
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/streamhandler
+ExecStart=/opt/streamhandler/streamhandler
+Restart=always
+RestartSec=10
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=streamhandler
+User=root
+Group=root
+
+[Install]
+WantedBy=multi-user.target
