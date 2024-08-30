@@ -1,8 +1,9 @@
 #!/bin/bash
 
 pyinstaller --onefile streamhandler.py
-mv dist/streamhandler streamhandler
 
+scp rtsp-simple-server administrator@192.168.19.29:/opt/streamhandler/
+scp dist/streamhandler administrator@192.168.19.29:/opt/streamhandler/streamhandler
+scp rtsp-simple-server administrator@192.168.19.31:/opt/streamhandler/
+scp dist/streamhandler administrator@192.168.19.31:/opt/streamhandler/streamhandler
 
-scp rtsp-simple-server administrator@10.10.10.141:/opt/streamhandler/
-scp streamhandler administrator@10.10.10.141:/opt/streamhandler/streamhandler
