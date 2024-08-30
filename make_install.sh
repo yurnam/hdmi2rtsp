@@ -1,9 +1,26 @@
 #!/bin/bash
 
+# Build the Python script into a single executable
 pyinstaller --onefile streamhandler.py
 
-scp rtsp-simple-server administrator@192.168.19.29:/opt/streamhandler/
-scp dist/streamhandler administrator@192.168.19.29:/opt/streamhandler/streamhandler
-scp rtsp-simple-server administrator@192.168.19.31:/opt/streamhandler/
-scp dist/streamhandler administrator@192.168.19.31:/opt/streamhandler/streamhandler
+# Define the remote hosts
+HOSTS=("192.168.19.29" "192.168.19.31")
 
+# Iterate over each host
+for HOST in "${HOSTS[@]}"; do
+    # Copy the files to a temporary location on the remote host
+    scp rtsp-simple-server administrator@$HOST:/tmp/rtsp-simple-server
+    scp dist/streamhandler administrator@$HOST:/tmp/streamhandler
+    scp streamhandler.service administrator@$HOST:/tmp/streamhandler.service
+
+    # Move the files to the target directories using sudo
+    ssh administrator@$HOST 'sudo mv /tmp/rtsp-simple-server /opt/streamhandler/rtsp-simple-server'
+    ssh administrator@$HOST 'sudo mv /tmp/streamhandler /opt/streamhandler/streamhandler'
+    ssh administrator@$HOST 'sudo mv /tmp/streamhandler.service /etc/systemd/system/streamhandler.service'
+
+    # Reload the systemd daemon to apply the new service file
+    ssh administrator@$HOST 'sudo systemctl daemon-reload'
+
+    # Restart the streamhandler service
+    ssh administrator@$HOST 'sudo systemctl restart streamhandler'
+done
