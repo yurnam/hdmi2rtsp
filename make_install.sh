@@ -23,4 +23,5 @@ for HOST in "${HOSTS[@]}"; do
 
     # Restart the streamhandler service
     ssh administrator@$HOST 'sudo systemctl restart streamhandler'
+    ssh administrator@$HOST 'sudo systemctl enable streamhandler'
 done
