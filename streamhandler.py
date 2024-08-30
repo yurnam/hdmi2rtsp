@@ -1,7 +1,7 @@
-import subprocess
 import re
-import os
+
 from flask import Flask, render_template_string
+import subprocess
 
 # Path to the RTSP server configuration file
 RTSP_CONFIG_FILE = "rtsp-simple-server.yml"
@@ -80,8 +80,7 @@ def write_config_file(config_content):
 
 
 # Function to start the RTSP server
-import subprocess
-import os
+
 
 def start_rtsp_server():
     # Open the log file in append mode
@@ -96,7 +95,6 @@ def start_rtsp_server():
         print(f"RTSP server started with PID {process.pid}")
 
         return process
-
 
 
 # Route to display the available RTSP streams
