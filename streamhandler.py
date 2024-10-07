@@ -9,7 +9,7 @@ RTSP_CONFIG_FILE = "rtsp-simple-server.yml"
 # Configuration template for RTSP paths
 CONFIG_TEMPLATE = """
   {stream_name}:
-    runOnDemand: ffmpeg -f v4l2 -input_format yuyv422 -i {device_path} -c:v nvenc -preset fast -b:v 1M -r 25  -pix_fmt yuv420p -f rtsp rtsp://localhost:8554/{stream_name}
+    runOnDemand: ffmpeg -f v4l2 -input_format yuyv422 -i {device_path} -c:v nvenc -preset fast -b:v 1M -r 15  -pix_fmt yuv420p -f rtsp rtsp://localhost:8554/{stream_name}
     
     runOnDemandRestart: yes
 """

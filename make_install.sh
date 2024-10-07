@@ -4,7 +4,7 @@
 pyinstaller --onefile streamhandler.py
 
 # Define the remote hosts
-HOSTS=("192.168.19.29" "192.168.19.31")
+HOSTS=("192.168.19.29" "192.168.19.31" "192.168.19.118")
 
 # Iterate over each host
 for HOST in "${HOSTS[@]}"; do
@@ -24,4 +24,5 @@ for HOST in "${HOSTS[@]}"; do
     # Restart the streamhandler service
     ssh administrator@$HOST 'sudo systemctl restart streamhandler'
     ssh administrator@$HOST 'sudo systemctl enable streamhandler'
+
 done
