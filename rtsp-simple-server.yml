@@ -7,7 +7,7 @@ rtspDisable: no
 rtspAddress: :8554
 paths:
 
-  hdmi2:
-    runOnDemand: ffmpeg -f v4l2 -input_format yuyv422 -i /dev/video0 -c:v nvenc_h264 -preset fast -b:v 1M -r 60  -pix_fmt yuv420p -f rtsp rtsp://localhost:8554/hdmi2
+  hdmi315:
+    runOnDemand: ffmpeg -f v4l2 -input_format yuyv422 -i /dev/video0 -c:v nvenc -preset fast -b:v 1M -r 15  -pix_fmt yuv420p -f rtsp rtsp://localhost:8554/hdmi315
     
     runOnDemandRestart: yes

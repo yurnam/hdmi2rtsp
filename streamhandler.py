@@ -1,18 +1,36 @@
 import re
-
+from pathlib import Path
 from flask import Flask, render_template_string
 import subprocess
 
 # Path to the RTSP server configuration file
 RTSP_CONFIG_FILE = "rtsp-simple-server.yml"
+APP_DIR = Path("/opt/streamhandler")  # adjust if different
+RTSP_BIN = str(APP_DIR / "rtsp-simple-server")  # absolute path
+
 
 # Configuration template for RTSP paths
-CONFIG_TEMPLATE = """
+CONFIG_TEMPLATE_NVIDIA = """
   {stream_name}:
     runOnDemand: ffmpeg -f v4l2 -input_format yuyv422 -i {device_path} -c:v nvenc -preset fast -b:v 1M -r 15  -pix_fmt yuv420p -f rtsp rtsp://localhost:8554/{stream_name}
     
     runOnDemandRestart: yes
 """
+
+
+# Configuration template for RTSP paths
+# Configuration template for RTSP paths
+CONFIG_TEMPLATE = """
+  {stream_name}:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i {device_path}
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/{stream_name}
+    runOnDemandRestart: yes
+"""
+
+
 
 # Flask app setup
 app = Flask(__name__)
@@ -83,19 +101,29 @@ def write_config_file(config_content):
 
 
 def start_rtsp_server():
-    # Open the log file in append mode
-    with open("/var/log/rtsp.log", "a", buffering=1) as log_file:
-        # Ensure the log file is updated in real-time
+    # Build a clean environment (avoid PyInstaller's LD_LIBRARY_PATH & friends)
+    clean_env = os.environ.copy()
+    for var in ("LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH", "PYTHONCASEOK"):
+        clean_env.pop(var, None)
+    # Ensure a sane PATH so runOnDemand can find /usr/bin/ffmpeg if you didn't hardcode it
+    clean_env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    # (Optional) lock HOME to something predictable
+    clean_env.setdefault("HOME", "/root")
+
+    log_path = "/var/log/rtsp.log"
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+
+    with open(log_path, "a", buffering=1) as log_file:
         process = subprocess.Popen(
-            ["./rtsp-simple-server", RTSP_CONFIG_FILE],
+            [RTSP_BIN, RTSP_CONFIG_FILE],
             stdout=log_file,
-            stderr=log_file
+            stderr=log_file,
+            cwd=str(APP_DIR),          # run from app dir
+            env=clean_env,             # scrubbed env
+            start_new_session=True,    # detach from PyInstaller process group
         )
-
         print(f"RTSP server started with PID {process.pid}")
-
         return process
-
 
 # Route to display the available RTSP streams
 @app.route('/')
