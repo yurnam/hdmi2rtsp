@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # Build the Python script into a single executable
-pyinstaller --onefile streamhandler.py
+pyinstaller --add-binary /usr/lib/x86_64-linux-gnu/libpython3.10.so.1.0:. --onefile streamhandler.py
 
 # Define the remote hosts
-HOSTS=("192.168.19.29" "192.168.19.31" "192.168.19.118")
+HOSTS=("10.10.10.198")
 
 # Iterate over each host
 for HOST in "${HOSTS[@]}"; do
