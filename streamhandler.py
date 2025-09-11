@@ -1,6 +1,7 @@
 import re
+import os
 from pathlib import Path
-from flask import Flask, render_template_string
+from flask import Flask, render_template_string, Response
 import subprocess
 
 # Path to the RTSP server configuration file
@@ -37,6 +38,9 @@ app = Flask(__name__)
 
 # Global variable to store the device streams
 device_streams = {}
+
+# Global variable to store device paths for snapshot access
+device_paths = {}
 
 
 # Function to enumerate video devices using v4l2-ctl
@@ -97,6 +101,62 @@ def write_config_file(config_content):
     print(f"RTSP server configuration file '{RTSP_CONFIG_FILE}' has been generated.")
 
 
+# Function to capture a snapshot from a video device
+def capture_snapshot(device_path):
+    """
+    Capture a single frame from the specified video device using FFmpeg.
+    Returns the JPEG image data as bytes, or None if capture fails.
+    """
+    try:
+        # Try to find FFmpeg in common locations
+        ffmpeg_paths = ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', 'ffmpeg']
+        ffmpeg_cmd = None
+        
+        for path in ffmpeg_paths:
+            try:
+                subprocess.run([path, '-version'], capture_output=True, check=True)
+                ffmpeg_cmd = path
+                break
+            except (subprocess.CalledProcessError, FileNotFoundError):
+                continue
+        
+        if not ffmpeg_cmd:
+            print("FFmpeg not found in system")
+            return None
+        
+        # Use FFmpeg to capture a single frame as JPEG
+        cmd = [
+            ffmpeg_cmd,
+            '-f', 'v4l2',
+            '-input_format', 'yuyv422',
+            '-i', device_path,
+            '-frames:v', '1',
+            '-f', 'image2',
+            '-c:v', 'mjpeg',
+            '-q:v', '2',  # High quality JPEG
+            '-'  # Output to stdout
+        ]
+        
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            timeout=10  # 10 second timeout
+        )
+        
+        if result.returncode == 0:
+            return result.stdout
+        else:
+            print(f"FFmpeg error for device {device_path}: {result.stderr.decode()}")
+            return None
+            
+    except subprocess.TimeoutExpired:
+        print(f"Timeout while capturing snapshot from {device_path}")
+        return None
+    except Exception as e:
+        print(f"Error capturing snapshot from {device_path}: {e}")
+        return None
+
+
 # Function to start the RTSP server
 
 
@@ -132,15 +192,51 @@ def index():
         <h1>Available RTSP Streams</h1>
         <ul>
         {% for name, url in streams.items() %}
-            <li><a href="{{ url }}">{{ name }}</a></li>
+            <li>
+                <strong>{{ name }}</strong>: 
+                <a href="{{ url }}" target="_blank">RTSP Stream</a> | 
+                <a href="/snapshot/{{ name.lower() }}" target="_blank">Snapshot</a>
+            </li>
         {% endfor %}
         </ul>
     """, streams=device_streams)
 
 
+# Route to capture and serve snapshots
+@app.route('/snapshot/<stream_name>')
+def snapshot(stream_name):
+    """
+    Capture and return a snapshot from the specified stream's video device.
+    """
+    # Find the device path for the requested stream
+    device_path = device_paths.get(stream_name.upper())
+    if not device_path:
+        # Try with the exact case as provided
+        device_path = device_paths.get(stream_name)
+        if not device_path:
+            return f"Stream '{stream_name}' not found", 404
+    
+    # Capture the snapshot
+    image_data = capture_snapshot(device_path)
+    if image_data is None:
+        return f"Failed to capture snapshot from '{stream_name}'", 500
+    
+    # Return the image with appropriate headers
+    return Response(
+        image_data,
+        mimetype='image/jpeg',
+        headers={
+            'Content-Disposition': f'inline; filename="{stream_name}_snapshot.jpg"',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        }
+    )
+
+
 # Main function to enumerate devices, generate config, and start the server
 def main():
-    global device_streams
+    global device_streams, device_paths
 
     devices = enumerate_devices()
     if not devices:
@@ -154,8 +250,9 @@ def main():
     # Start the RTSP server
     rtsp_process = start_rtsp_server()
 
-    # Store the RTSP URLs for the HTTP page
+    # Store the RTSP URLs for the HTTP page and device paths for snapshots
     device_streams = {name: f"rtsp://localhost:8554/{name.lower()}" for name in devices.keys()}
+    device_paths = devices.copy()  # Store device paths for snapshot access
 
     # Start the Flask server
     app.run(host='0.0.0.0')
