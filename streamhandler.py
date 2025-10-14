@@ -1,7 +1,7 @@
 import re
 import os
 from pathlib import Path
-from flask import Flask, render_template_string, Response
+from flask import Flask, render_template_string, Response, request
 import subprocess
 import glob
 
@@ -281,6 +281,14 @@ def start_rtsp_server():
 # Route to display the available RTSP streams
 @app.route('/')
 def index():
+    # Get the host from the incoming request to generate proper RTSP URLs
+    # This ensures the URLs work for remote users, not just localhost
+    host = request.host.split(':')[0]  # Remove port if present
+    
+    # Generate RTSP URLs using the request host instead of localhost
+    dynamic_streams = {name: f"rtsp://{host}:8554/{name.lower()}" 
+                      for name in device_streams.keys()}
+    
     return render_template_string("""
         <h1>Available RTSP Streams</h1>
         <ul>
@@ -292,7 +300,7 @@ def index():
             </li>
         {% endfor %}
         </ul>
-    """, streams=device_streams)
+    """, streams=dynamic_streams)
 
 
 # Route to capture and serve snapshots
