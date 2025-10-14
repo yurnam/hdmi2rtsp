@@ -43,6 +43,30 @@ device_streams = {}
 device_paths = {}
 
 
+
+
+def generate_autostart_entry(name: str, screen: int, rtsp_path: str):
+    autostart_dir = "/home/administrator/.config/autostart"
+    if not os.path.exists(autostart_dir):
+        os.makedirs(autostart_dir)
+
+    autostart_file = os.path.join(autostart_dir, f"{name}.desktop")
+
+    autostart_content = f"""[Desktop Entry]
+    Type=Application
+    Name=View {name}
+    X-GNOME-Autostart-enabled=true
+    TryExec=mpv
+    Exec=sh -lc 'sleep 3; exec mpv --no-config --fs --fs-screen={screen} --ontop --keep-open=yes --no-osc --no-osd-bar --profile=low-latency --demuxer-lavf-o=rtsp_transport=tcp --vf=lavfi=[drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text={screen}:x=10:y=10:fontsize=36:fontcolor=white:box=1:boxcolor=black@0.7] {rtsp_path}'
+    OnlyShowIn=GNOME;
+    """
+    with open(autostart_file, "w") as f:
+        f.write(autostart_content)
+    # chown to administrator
+    os.chown(autostart_file, 1000, 1000)
+
+
+
 # Function to enumerate video devices using v4l2-ctl
 def enumerate_devices():
     try:
