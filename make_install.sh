@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Build the Python script into a single executable
-pyinstaller --add-binary /usr/lib/x86_64-linux-gnu/libpython3.10.so.1.0:. --onefile streamhandler.py
+pyinstaller --add-binary /usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0:. --onefile streamhandler.py
 
 # Define the remote hosts
 HOSTS=("10.10.10.198")
