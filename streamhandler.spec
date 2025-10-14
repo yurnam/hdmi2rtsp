@@ -4,7 +4,7 @@
 a = Analysis(
     ['streamhandler.py'],
     pathex=[],
-    binaries=[('/usr/lib/x86_64-linux-gnu/libpython3.10.so.1.0', '.')],
+    binaries=[('/usr/lib/x86_64-linux-gnu/libpython3.10.so.1.0', '.'), ('/usr/lib/x86_64-linux-gnu/libpython3.12.so.1', '.')],
     datas=[],
     hiddenimports=[],
     hookspath=[],
