@@ -195,9 +195,9 @@ def write_config_file(config_content):
 
 
 # Function to capture a snapshot from a video device
-def capture_snapshot(device_path):
+def capture_snapshot(stream_name):
     """
-    Capture a single frame from the specified video device using FFmpeg.
+    Capture a single frame from the specified RTSP stream using FFmpeg.
     Returns the JPEG image data as bytes, or None if capture fails.
     """
     try:
@@ -217,12 +217,14 @@ def capture_snapshot(device_path):
             print("FFmpeg not found in system")
             return None
         
-        # Use FFmpeg to capture a single frame as JPEG
+        # Construct RTSP URL
+        rtsp_url = f"rtsp://localhost:8554/{stream_name.lower()}"
+        
+        # Use FFmpeg to capture a single frame from RTSP stream as JPEG
         cmd = [
             ffmpeg_cmd,
-            '-f', 'v4l2',
-            '-input_format', 'yuyv422',
-            '-i', device_path,
+            '-rtsp_transport', 'tcp',
+            '-i', rtsp_url,
             '-frames:v', '1',
             '-f', 'image2',
             '-c:v', 'mjpeg',
@@ -239,14 +241,14 @@ def capture_snapshot(device_path):
         if result.returncode == 0:
             return result.stdout
         else:
-            print(f"FFmpeg error for device {device_path}: {result.stderr.decode()}")
+            print(f"FFmpeg error for stream {stream_name}: {result.stderr.decode()}")
             return None
             
     except subprocess.TimeoutExpired:
-        print(f"Timeout while capturing snapshot from {device_path}")
+        print(f"Timeout while capturing snapshot from {stream_name}")
         return None
     except Exception as e:
-        print(f"Error capturing snapshot from {device_path}: {e}")
+        print(f"Error capturing snapshot from {stream_name}: {e}")
         return None
 
 
@@ -307,18 +309,14 @@ def index():
 @app.route('/snapshot/<stream_name>')
 def snapshot(stream_name):
     """
-    Capture and return a snapshot from the specified stream's video device.
+    Capture and return a snapshot from the specified RTSP stream.
     """
-    # Find the device path for the requested stream
-    device_path = device_paths.get(stream_name.upper())
-    if not device_path:
-        # Try with the exact case as provided
-        device_path = device_paths.get(stream_name)
-        if not device_path:
-            return f"Stream '{stream_name}' not found", 404
+    # Check if the stream exists in device_streams
+    if stream_name.lower() not in [name.lower() for name in device_streams.keys()]:
+        return f"Stream '{stream_name}' not found", 404
     
-    # Capture the snapshot
-    image_data = capture_snapshot(device_path)
+    # Capture the snapshot from the RTSP stream
+    image_data = capture_snapshot(stream_name)
     if image_data is None:
         return f"Failed to capture snapshot from '{stream_name}'", 500
     
