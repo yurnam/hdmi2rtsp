@@ -1,9 +1,7 @@
-import re
-import os
+import re, os
 from pathlib import Path
-from flask import Flask, render_template_string, Response, request
+from flask import Flask, render_template_string
 import subprocess
-import glob
 
 # Path to the RTSP server configuration file
 RTSP_CONFIG_FILE = "rtsp-simple-server.yml"
@@ -25,7 +23,7 @@ CONFIG_TEMPLATE_NVIDIA = """
 CONFIG_TEMPLATE = """
   {stream_name}:
     runOnDemand: >
-      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i {device_path}
+      /usr/bin/ffmpeg -f v4l2 -input_format mjpeg -framerate 30 -video_size 960x540 -i {device_path}
              -vf format=yuv420p
              -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
              -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/{stream_name}
@@ -33,99 +31,31 @@ CONFIG_TEMPLATE = """
 """
 
 
+CONFIG_TEMPLATE_OPTIMIZED = """
+  {stream_name}:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format mjpeg -framerate 15 -video_size 1920x1080 -i {device_path}
+      -vf "format=yuv420p"
+      -c:v libx264 -preset ultrafast -tune zerolatency
+      -profile:v baseline -level 3.1
+      -pix_fmt yuv420p
+      -g 30 -keyint_min 30 -sc_threshold 0
+      -b:v 1.5M -maxrate 1.5M -bufsize 3M
+      -fflags nobuffer -flags low_delay
+      -rtsp_transport tcp
+      -f rtsp rtsp://127.0.0.1:8554/{stream_name}
+    runOnDemandRestart: yes
+"""
+
+
+
 
 # Flask app setup
 app = Flask(__name__)
 
+
 # Global variable to store the device streams
 device_streams = {}
-
-# Global variable to store device paths for snapshot access
-device_paths = {}
-
-
-
-
-def detect_screens():
-    """
-    Detect available screens/displays on the system.
-    Returns a list of screen indices (0, 1, 2, ...).
-    """
-    screens = []
-    try:
-        # Try using xrandr to detect screens
-        result = subprocess.run(['xrandr', '--listmonitors'], 
-                              capture_output=True, text=True, timeout=5)
-        if result.returncode == 0:
-            # Parse xrandr output to count monitors
-            lines = result.stdout.strip().split('\n')
-            # First line typically says "Monitors: N"
-            for line in lines:
-                if 'Monitors:' in line:
-                    try:
-                        count = int(line.split(':')[1].strip())
-                        screens = list(range(count))
-                        print(f"Detected {count} screen(s) via xrandr")
-                        return screens
-                    except (ValueError, IndexError):
-                        pass
-            
-            # Fallback: count lines that start with a number (monitor entries)
-            monitor_count = sum(1 for line in lines[1:] if line.strip() and line.strip()[0].isdigit())
-            if monitor_count > 0:
-                screens = list(range(monitor_count))
-                print(f"Detected {monitor_count} screen(s) via xrandr line count")
-                return screens
-    except (subprocess.TimeoutExpired, FileNotFoundError, Exception) as e:
-        print(f"xrandr detection failed: {e}")
-    
-    # Fallback: assume 2 screens (as per requirement for interceptor nodes)
-    print("Using default: 2 screens")
-    return [0, 1]
-
-
-def cleanup_autostart_entries():
-    """
-    Remove all existing hdmi*.desktop autostart entries to ensure clean state.
-    """
-    autostart_dir = "/home/administrator/.config/autostart"
-    if os.path.exists(autostart_dir):
-        for desktop_file in glob.glob(os.path.join(autostart_dir, "hdmi*.desktop")):
-            try:
-                os.remove(desktop_file)
-                print(f"Removed old autostart entry: {desktop_file}")
-            except Exception as e:
-                print(f"Failed to remove {desktop_file}: {e}")
-
-
-def generate_autostart_entry(name: str, screen: int, rtsp_path: str):
-    """
-    Generate an autostart entry for displaying RTSP stream on a specific screen.
-    """
-    autostart_dir = "/home/administrator/.config/autostart"
-    if not os.path.exists(autostart_dir):
-        os.makedirs(autostart_dir)
-
-    autostart_file = os.path.join(autostart_dir, f"{name}.desktop")
-
-    autostart_content = f"""[Desktop Entry]
-Type=Application
-Name=View {name}
-X-GNOME-Autostart-enabled=true
-TryExec=mpv
-Exec=sh -lc 'sleep 3; exec mpv --no-config --fs --fs-screen={screen} --ontop --keep-open=yes --no-osc --no-osd-bar --profile=low-latency --demuxer-lavf-o=rtsp_transport=tcp --vf=lavfi=[drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text={name}:x=10:y=10:fontsize=36:fontcolor=white:box=1:boxcolor=black@0.7] {rtsp_path}'
-OnlyShowIn=GNOME;
-"""
-    with open(autostart_file, "w") as f:
-        f.write(autostart_content)
-    
-    try:
-        # chown to administrator (uid 1000, gid 1000)
-        os.chown(autostart_file, 1000, 1000)
-        print(f"Created autostart entry: {autostart_file} for screen {screen}")
-    except Exception as e:
-        print(f"Warning: Could not chown {autostart_file}: {e}")
-
 
 
 # Function to enumerate video devices using v4l2-ctl
@@ -142,7 +72,6 @@ def enumerate_devices():
     device_pattern = re.compile(r"^(.*?): (.*?)$")
     video_node_pattern = re.compile(r"\s+(/dev/video\d+)")
     devices = {}
-    device_list = []
     current_device = None
 
     for line in output.stdout.splitlines():
@@ -156,15 +85,8 @@ def enumerate_devices():
                 device_path = video_node_match.group(1)
                 # Only add even numbered video devices (i.e., ignore /dev/video1, /dev/video3, etc.)
                 if int(device_path[-1]) % 2 == 0:
-                    device_list.append((current_device, device_path))
+                    devices[current_device] = device_path
                     current_device = None  # Move to the next device after capturing an even-numbered node
-
-    # Sort devices and assign standardized names (hdmi001, hdmi002, etc.)
-    device_list.sort(key=lambda x: x[1])  # Sort by device path for consistency
-    for idx, (original_name, device_path) in enumerate(device_list, start=1):
-        standardized_name = f"hdmi{idx:03d}"
-        devices[standardized_name] = device_path
-        print(f"Mapped {original_name} ({device_path}) -> {standardized_name}")
 
     return devices
 
@@ -182,7 +104,7 @@ def generate_rtsp_config(devices):
 
     for stream_name, device_path in devices.items():
         # Use the HDMI device name as the stream name (e.g., HDMI1, HDMI2)
-        config_content += CONFIG_TEMPLATE.format(stream_name=stream_name.lower(), device_path=device_path)
+        config_content += CONFIG_TEMPLATE_OPTIMIZED.format(stream_name=stream_name.lower(), device_path=device_path)
 
     return config_content
 
@@ -192,64 +114,6 @@ def write_config_file(config_content):
     with open(RTSP_CONFIG_FILE, 'w') as config_file:
         config_file.write(config_content)
     print(f"RTSP server configuration file '{RTSP_CONFIG_FILE}' has been generated.")
-
-
-# Function to capture a snapshot from a video device
-def capture_snapshot(stream_name):
-    """
-    Capture a single frame from the specified RTSP stream using FFmpeg.
-    Returns the JPEG image data as bytes, or None if capture fails.
-    """
-    try:
-        # Try to find FFmpeg in common locations
-        ffmpeg_paths = ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', 'ffmpeg']
-        ffmpeg_cmd = None
-        
-        for path in ffmpeg_paths:
-            try:
-                subprocess.run([path, '-version'], capture_output=True, check=True)
-                ffmpeg_cmd = path
-                break
-            except (subprocess.CalledProcessError, FileNotFoundError):
-                continue
-        
-        if not ffmpeg_cmd:
-            print("FFmpeg not found in system")
-            return None
-        
-        # Construct RTSP URL
-        rtsp_url = f"rtsp://localhost:8554/{stream_name.lower()}"
-        
-        # Use FFmpeg to capture a single frame from RTSP stream as JPEG
-        cmd = [
-            ffmpeg_cmd,
-            '-rtsp_transport', 'tcp',
-            '-i', rtsp_url,
-            '-frames:v', '1',
-            '-f', 'image2',
-            '-c:v', 'mjpeg',
-            '-q:v', '2',  # High quality JPEG
-            '-'  # Output to stdout
-        ]
-        
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            timeout=10  # 10 second timeout
-        )
-        
-        if result.returncode == 0:
-            return result.stdout
-        else:
-            print(f"FFmpeg error for stream {stream_name}: {result.stderr.decode()}")
-            return None
-            
-    except subprocess.TimeoutExpired:
-        print(f"Timeout while capturing snapshot from {stream_name}")
-        return None
-    except Exception as e:
-        print(f"Error capturing snapshot from {stream_name}: {e}")
-        return None
 
 
 # Function to start the RTSP server
@@ -283,59 +147,19 @@ def start_rtsp_server():
 # Route to display the available RTSP streams
 @app.route('/')
 def index():
-    # Get the host from the incoming request to generate proper RTSP URLs
-    # This ensures the URLs work for remote users, not just localhost
-    host = request.host.split(':')[0]  # Remove port if present
-    
-    # Generate RTSP URLs using the request host instead of localhost
-    dynamic_streams = {name: f"rtsp://{host}:8554/{name.lower()}" 
-                      for name in device_streams.keys()}
-    
     return render_template_string("""
         <h1>Available RTSP Streams</h1>
         <ul>
         {% for name, url in streams.items() %}
-            <li>
-                <strong>{{ name }}</strong>: 
-                <a href="{{ url }}" target="_blank">RTSP Stream</a> | 
-                <a href="/snapshot/{{ name.lower() }}" target="_blank">Snapshot</a>
-            </li>
+            <li><a href="{{ url }}">{{ name }}</a></li>
         {% endfor %}
         </ul>
-    """, streams=dynamic_streams)
-
-
-# Route to capture and serve snapshots
-@app.route('/snapshot/<stream_name>')
-def snapshot(stream_name):
-    """
-    Capture and return a snapshot from the specified RTSP stream.
-    """
-    # Check if the stream exists in device_streams
-    if stream_name.lower() not in [name.lower() for name in device_streams.keys()]:
-        return f"Stream '{stream_name}' not found", 404
-    
-    # Capture the snapshot from the RTSP stream
-    image_data = capture_snapshot(stream_name)
-    if image_data is None:
-        return f"Failed to capture snapshot from '{stream_name}'", 500
-    
-    # Return the image with appropriate headers
-    return Response(
-        image_data,
-        mimetype='image/jpeg',
-        headers={
-            'Content-Disposition': f'inline; filename="{stream_name}_snapshot.jpg"',
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0'
-        }
-    )
+    """, streams=device_streams)
 
 
 # Main function to enumerate devices, generate config, and start the server
 def main():
-    global device_streams, device_paths
+    global device_streams
 
     devices = enumerate_devices()
     if not devices:
@@ -349,25 +173,8 @@ def main():
     # Start the RTSP server
     rtsp_process = start_rtsp_server()
 
-    # Store the RTSP URLs for the HTTP page and device paths for snapshots
+    # Store the RTSP URLs for the HTTP page
     device_streams = {name: f"rtsp://localhost:8554/{name.lower()}" for name in devices.keys()}
-    device_paths = devices.copy()  # Store device paths for snapshot access
-
-    # Detect available screens
-    screens = detect_screens()
-    
-    # Manage autostart entries: clean up old entries and create new ones
-    cleanup_autostart_entries()
-    
-    # Map HDMI devices to screens
-    device_names = sorted(devices.keys())  # e.g., ['hdmi001', 'hdmi002']
-    for idx, device_name in enumerate(device_names):
-        if idx < len(screens):
-            screen_num = screens[idx]
-            rtsp_url = f"rtsp://localhost:8554/{device_name}"
-            generate_autostart_entry(device_name, screen_num, rtsp_url)
-        else:
-            print(f"Warning: No screen available for {device_name}")
 
     # Start the Flask server
     app.run(host='0.0.0.0')

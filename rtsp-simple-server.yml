@@ -7,7 +7,66 @@ rtspDisable: no
 rtspAddress: :8554
 paths:
 
-  hdmi315:
-    runOnDemand: ffmpeg -f v4l2 -input_format yuyv422 -i /dev/video0 -c:v nvenc -preset fast -b:v 1M -r 15  -pix_fmt yuv420p -f rtsp rtsp://localhost:8554/hdmi315
-    
+  hdmi101:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video0
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi101
+    runOnDemandRestart: yes
+
+  hdmi109:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video4
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi109
+    runOnDemandRestart: yes
+
+  hdmi104:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video10
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi104
+    runOnDemandRestart: yes
+
+  hdmi106:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video14
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi106
+    runOnDemandRestart: yes
+
+  hdmi108:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video2
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi108
+    runOnDemandRestart: yes
+
+  hdmi107:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video8
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi107
+    runOnDemandRestart: yes
+
+  hdmi110:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video6
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi110
+    runOnDemandRestart: yes
+
+  hdmi103:
+    runOnDemand: >
+      /usr/bin/ffmpeg -f v4l2 -input_format yuyv422 -framerate 30 -video_size 1920x1080 -i /dev/video12
+             -vf format=yuv420p
+             -c:v libx264 -preset veryfast -tune zerolatency -b:v 2M -g 60
+             -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/hdmi103
     runOnDemandRestart: yes
